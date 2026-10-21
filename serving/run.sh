@@ -7,10 +7,10 @@
 # against recorded results) use ./serving/validate.sh.
 
 # Single instance. Prefix caching in xPU memory is on by default.
-python -m serving --cluster-config 'configs/cluster/single_node_single_instance.json' \
-    --block-size 16 \
-    --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_single_run.csv' \
-    --num-reqs 10
+# python -m serving --cluster-config 'configs/cluster/single_node_single_instance.json' \
+#     --block-size 16 \
+#     --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_single_run.csv' \
+#     --num-reqs 10
 
 # Multiple instances on one node, requests routed across them
 # python -m serving --cluster-config 'configs/cluster/single_node_multi_instance.json' \
@@ -26,10 +26,10 @@ python -m serving --cluster-config 'configs/cluster/single_node_single_instance.
 #     --num-reqs 10
 
 # Prefill/decode disaggregation
-# python -m serving --cluster-config 'configs/cluster/single_node_pd_instance.json' \
-#     --block-size 16 \
-#     --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_pd_run.csv' \
-#     --num-reqs 10
+python -m serving --cluster-config 'configs/cluster/single_node_pd_instance.json' \
+    --block-size 16 \
+    --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_pd_run.csv' \
+    --num-reqs 10
 
 # CXL memory expansion
 # python -m serving --cluster-config 'configs/cluster/single_node_cxl_instance.json' \

@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file.
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) conventions.
 
+## [Unreleased]
+
+### Added
+
+- Analytical prefill-to-decode KV transfer models for disaggregated serving,
+  selected by `--pd-transfer-model`. `ocs` models an optical circuit switch
+  with per-instance ports, circuit reconfiguration latency and dedicated
+  congestion-free circuits, set up proactively at prefill admission or
+  reactively at prefill end; `shared` models FIFO packet links as the
+  congested baseline. Both choose the decode instance when prefill is
+  admitted, delay the decode admission until the KV has arrived, print a
+  transfer summary and write a per-transfer CSV beside `--output`. The
+  default `shadow` model and every recorded clock are unchanged. Configured
+  through a top-level `pd_transfer` block; see
+  [P/D disaggregation](https://llmservingsim.ai/docs/simulator/specialized/pd-disaggregation).
+  The transfer is charged outside ASTRA-Sim, so it does not contend with the
+  instances' own collectives, and control-plane signalling is not modelled
+  separately.
+- `configs/cluster/single_node_multi_pd_ocs_instance.json`, a two-prefill,
+  two-decode example, with `pd_multi_shadow` / `pd_multi_ocs` /
+  `pd_multi_shared` regression scenarios in `serving/validate.sh`.
+
 ## [v1.2.0] - 2026-10-06
 
 Version 1.2.0 expands serving simulation, profiling and validation across dense,

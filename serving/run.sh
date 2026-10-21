@@ -31,6 +31,15 @@ python -m serving --cluster-config 'configs/cluster/single_node_pd_instance.json
     --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_pd_run.csv' \
     --num-reqs 10
 
+# Prefill/decode disaggregation over an optical circuit switch: two prefill and
+# two decode instances, the decode target chosen at prefill admission, and the
+# KV handoff delayed by circuit reconfiguration and transfer. Swap `ocs` for
+# `shared` to compare against FIFO packet links with the same config.
+# python -m serving --cluster-config 'configs/cluster/single_node_multi_pd_ocs_instance.json' \
+#     --block-size 16 --pd-transfer-model ocs \
+#     --dataset 'workloads/example_trace.jsonl' --output 'outputs/example_pd_ocs_run.csv' \
+#     --num-reqs 10
+
 # CXL memory expansion
 # python -m serving --cluster-config 'configs/cluster/single_node_cxl_instance.json' \
 #     --block-size 16 \

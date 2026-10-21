@@ -39,6 +39,7 @@ describe an interconnect you do not have.
 | `link_bw` | float or float[] | — | *inherited* | ASTRA-Sim topology link bandwidth in **GiB/s** (binary). Scalars apply to every topology dimension; arrays must match the final `network.yml::npus_count` rank. Omit it and the measured value from `profiler/perf/<hw>/hardware.yaml` is used — see [Hardware facts are inherited](#hardware-facts-are-inherited) |
 | `link_latency` | float or float[] | — | *inherited* | ASTRA-Sim topology link latency in **ns**. Scalars apply to every topology dimension; arrays must match the final `network.yml::npus_count` rank. Omit it and the measured value is used |
 | `collective_links` | object | — | *optional inheritance* | Per-operation analytical Ring link settings; see [Collective-specific links](#collective-specific-links). `{}` keeps the common link for every operation |
+| `pd_transfer` | object | — | absent | Prefill-to-decode KV fabric for `--pd-transfer-model ocs` / `shared`; see [`pd_transfer`](#pd_transfer-top-level-optional) |
 | `nodes` | array | ✓ |  | Length must equal `num_nodes` |
 | `cxl_mem` | object | optional | absent | CXL memory expansion (see below) |
 
@@ -152,6 +153,43 @@ with `measured: null` and carries no link defaults. Its bench example keeps
 `link_bw` and `link_latency` in the config, where a reader can see they are the
 author's choice rather than a measurement. Simulating RTX4090 works exactly as
 before; what changed is that the guess is now visible as one.
+
+## `pd_transfer` (top-level, optional)
+
+Describes the fabric between prefill and decode instances for
+[`--pd-transfer-model`](./cli-flags#routing) `ocs` or `shared`. Ignored under
+the default `shadow` model. Both models delay the decode admission by the
+modelled transfer and choose the decode instance when prefill is admitted;
+the mechanics are on the [P/D disaggregation](/docs/simulator/specialized/pd-disaggregation)
+page.
+
+```json
+"pd_transfer": {
+  "reconfig_latency_ns": 20000000,
+  "circuit_bw": 50,
+  "circuit_latency_ns": 2000,
+  "ports": 1,
+  "setup": "proactive",
+  "link_bw": 16,
+  "link_latency_ns": 20000,
+  "links": 1
+}
+```
+
+| Field | Used by | Default | Description |
+| --- | --- | --- | --- |
+| `reconfig_latency_ns` | `ocs` | **required** | Time to re-point a port's circuit (MEMS switching time) |
+| `circuit_bw` | `ocs` | top-level `link_bw` | Bandwidth of one circuit in **GiB/s** |
+| `circuit_latency_ns` | `ocs` | top-level `link_latency` | Propagation latency added to each transfer |
+| `ports` | `ocs` | `1` | Fabric ports per instance. A transfer needs one circuit between a port of the prefill instance and a port of the decode instance, and a port carries one circuit |
+| `setup` | `ocs` | `"proactive"` | `proactive` requests the circuit when prefill is admitted, so the reconfiguration overlaps the prefill; `reactive` requests it when prefill ends |
+| `link_bw` | `shared` | top-level `link_bw` | Bandwidth of one shared link in **GiB/s** |
+| `link_latency_ns` | `shared` | top-level `link_latency` | Latency added to each transfer |
+| `links` | `shared` | `1` | Number of FIFO links; a transfer takes the earliest-free one |
+
+Unknown keys are rejected at load time. Bytes per transfer are the request's
+full K+V context for every rank of the prefill instance, honouring the model's
+KV dtype.
 
 ## `cxl_mem` (top-level, optional)
 

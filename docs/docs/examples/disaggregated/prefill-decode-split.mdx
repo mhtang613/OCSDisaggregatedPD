@@ -66,7 +66,13 @@ The single field that matters: **`pd_type`**.
 
 The router automatically sends new requests to a `"prefill"` instance,
 then transfers the request to a `"decode"` instance after the first
-token. The KV-cache transfer cost is modeled through the inter-link.
+token. By default the KV-cache transfer cost is modeled through the
+inter-link as per-layer sends overlapped with the prefill. To study
+the fabric itself, `--pd-transfer-model ocs` or `shared` charges the
+transfer analytically and delays the decode start; see
+[P/D disaggregation](/docs/simulator/specialized/pd-disaggregation)
+and `configs/cluster/single_node_multi_pd_ocs_instance.json` for a
+two-prefill, two-decode example over an optical circuit switch.
 
 ## Run
 
@@ -119,5 +125,8 @@ being prefilled.
 
 - **[Multi-instance LOAD routing](./multi-instance)**: the
   equal-role version. Useful baseline to compare TTFT/TPOT against.
+- **[P/D disaggregation mechanics](/docs/simulator/specialized/pd-disaggregation)**:
+  how the KV transfer is charged, and the optical-circuit-switch and
+  shared-link models for multiple prefill and decode instances.
 - **[Cluster config explained](../cluster-config-explained#3-per-instance-level)** -
   the field-level reference for `pd_type`.

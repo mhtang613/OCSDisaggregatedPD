@@ -3,6 +3,6 @@
   "position": 7,
   "link": {
     "type": "generated-index",
-    "description": "Niche subsystems: PIM-side attention offload (compute disaggregation to memory) and the per-node power model."
+    "description": "Niche subsystems: PIM-side attention offload (compute disaggregation to memory), the per-node power model, and the prefill/decode KV transfer fabric."
   }
 }

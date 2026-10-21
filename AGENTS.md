@@ -1349,6 +1349,44 @@ the simulator compares the CLI's `--max-num-batched-tokens` and `--max-num-seqs`
 against `meta.yaml`'s `engine_effective` values and logs a one-shot warning
 when the runtime exceeds the profiler's sweep bounds (lookups will extrapolate).
 
+### P/D disaggregation and the KV transfer models
+The default P/D path (`--pd-transfer-model shadow`) allocates each prefill
+instance twice its NPUs; the extra ranks are shadow receivers, and every
+`qkv_proj` layer of a prefill chunk SENDs its K+V to rank `n + num_npus`
+inside ASTRA-Sim, overlapped with compute. The handoff to a decode instance is
+then immediate (`router.transfer_prefill_request` -> `Scheduler.add_decode` in
+the same tick). The bytes never reach the real decode instance's rank, so the
+model cannot say which decode instance received them, and it has no setup cost
+or contention. Keep it as the default: every recorded clock depends on it.
+
+`serving/core/ocs_model.py` adds two analytical models that replace that
+handoff: `ocs` (an optical circuit switch -- per-instance `ports`, circuit
+`reconfig_latency_ns`, dedicated circuits at `circuit_bw`, `proactive` or
+`reactive` setup) and `shared` (FIFO packet links, the congested baseline).
+Three things change when one is active, all in Python:
+
+- The decode instance is chosen at **prefill admission** in
+  `route_arrived_requests`, stored as `Request.decode_instance_id`, and the
+  model's `reserve` is told the pair so a proactive circuit can come up during
+  the prefill. The old path chose it at prefill end.
+- `Scheduler.emit_pd_kv_send` is cleared so `pd_kv_send_tokens` stays 0 and
+  the converter's `comm_size > 0` check drops the shadow sends; the bytes are
+  charged once, by the model, as the whole-instance K+V context
+  (`pd_kv_bytes * tp_size`).
+- `transfer_prefill_request` pushes the request onto a heap keyed by the
+  model's arrival time and `release_handoffs(current)` admits it. That heap
+  participates in `get_next_pending_arrival` (so `_pass_response` deadlines
+  and the idle-clock advance see it) and in the termination condition
+  (`has_pending_handoffs`), or a decode instance is declared done with KV in
+  flight.
+
+TTFT is deliberately untouched: the prefill instance produces the first token,
+as in vLLM's disaggregated connectors. The transfer lands in TPOT and latency,
+and in `Request.kv_transfer_delay`. The per-request CSV columns are unchanged
+(bench example digests depend on them); the transfer records go to a separate
+`<output>_pd_transfer.csv`. No submodule is touched; nothing in ASTRA-Sim sees
+the transfer, so it does not contend with the instances' own collectives.
+
 ### Agentic session support (dependency chains)
 The simulator supports closed-loop agentic workloads (SWE-bench, tool-calling agents)
 where LLM calls within a session form a dependency chain interleaved with tool calls.

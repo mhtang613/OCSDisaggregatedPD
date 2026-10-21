@@ -128,6 +128,7 @@ section:
 | `gate_function.py` | MoE expert routing, including group-limited (`n_group` / `topk_group`) | [MoE expert routing](./moe-expert-routing) |
 | `spec_decode.py` | Speculative-decoding acceptance model, defaulting to each model's published rate | [CLI flags → Speculative decoding](/docs/reference/cli-flags) |
 | `pim_model.py` | PIM device latency model | [PIM offload](./specialized/pim-offload) |
+| `ocs_model.py` | Prefill-to-decode KV transfer models (optical circuit switch, shared links) | [P/D disaggregation](./specialized/pd-disaggregation) |
 | `power_model.py` | Power and energy accounting | [Power model](./specialized/power-model) |
 | `controller.py` | ASTRA-Sim subprocess IPC | [Below](#python--c-boundary) |
 | `config_builder.py` | Cluster config → ASTRA-Sim input files | [Examples → Cluster config explained](/docs/examples/cluster-config-explained) |

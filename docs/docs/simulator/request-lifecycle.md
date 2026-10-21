@@ -98,7 +98,11 @@ The router applies its policy (`--request-routing-policy`):
 
 For **prefill/decode disaggregation**, the router only considers
 prefill instances at this stage. Decode instances receive the
-request later via `transfer_prefill_request`.
+request later via `transfer_prefill_request`. With
+`--pd-transfer-model ocs` or `shared` the decode instance is chosen
+here as well, by the same policy, so the fabric can set the path up
+while the prefill runs; see
+[P/D disaggregation](./specialized/pd-disaggregation).
 
 Once routed, the request goes into the chosen
 `Scheduler`'s waiting queue (`scheduler.add_request(req)`).
@@ -223,8 +227,12 @@ wave-synchronizing them.
 
 For prefill instances (`pd_type="prefill"`), finished requests are
 **transferred** to a decode instance via
-`router.transfer_prefill_request`. The KV cache transfer cost is
-modeled as inter-link bandwidth based on KV size.
+`router.transfer_prefill_request`. By default the KV transfer is
+charged inside ASTRA-Sim as per-layer sends to a shadow rank and the
+handoff is immediate; with `--pd-transfer-model ocs` or `shared` the
+transfer is charged analytically and the decode admission waits for
+the KV to arrive. See
+[P/D disaggregation](./specialized/pd-disaggregation).
 
 ## Stage 10, Output
 

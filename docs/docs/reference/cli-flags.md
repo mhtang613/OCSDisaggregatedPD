@@ -47,6 +47,7 @@ matching runtime knobs per `instances[i]`; see
 | Flag | Choices | Default | Description |
 | --- | --- | --- | --- |
 | `--request-routing-policy` | `LOAD` / `RR` / `RAND` / `CUSTOM` | `LOAD` | Cross-instance request routing |
+| `--pd-transfer-model` | `shadow` / `ocs` / `shared` | `shadow` | How prefilled KV reaches a decode instance. `shadow` keeps the per-layer sends to a shadow rank inside ASTRA-Sim and hands the request over the moment prefill ends. `ocs` and `shared` charge the transfer analytically from the cluster config's [`pd_transfer`](/docs/reference/cluster-config#pd_transfer-top-level-optional) block, pick the decode instance when prefill is **admitted**, and delay the decode admission until the KV has arrived; see [P/D disaggregation](/docs/simulator/specialized/pd-disaggregation) |
 | `--expert-routing-policy` | `BALANCED` / `RR` / `RAND` / `CUSTOM` | `BALANCED` | MoE expert token routing. `CUSTOM` reads the **measured** distinct-expert count from `--gate-stats` instead of deriving it from a uniform gate |
 | `--gate-stats` | path | `None` | A `gate_stats.json` (or its benchmark directory) recorded by [`bench run --record-gate-stats`](/docs/reference/bench-cli), used only with `--expert-routing-policy CUSTOM`. It supplies observed distinct-expert counts, not a latency coefficient or arbitrary load histogram. Relative paths resolve against the repo root. Missing, unreadable or mismatched files warn and fall back to `BALANCED`; see [MoE expert routing](/docs/simulator/moe-expert-routing) |
 | `--enable-block-copy` **(per-instance)** | bool | `True` | Replay one block's trace across layers; use `--no-enable-block-copy` for per-layer EP variance |
@@ -153,6 +154,7 @@ removed after a successful simulation by default.
 | MoE expert parallel | (cluster config `ep_size`) |
 | DP+EP MoE | (cluster config `dp_group`) |
 | Prefix caching | `--enable-prefix-caching` (default on), `--enable-prefix-sharing`, `--prefix-storage` |
+| P/D disaggregation over a circuit switch | `--pd-transfer-model ocs` (cluster config `pd_transfer`, instances with `pd_type`) |
 | Chunked prefill | `--enable-chunked-prefill` (default on), `--long-prefill-token-threshold` |
 | PIM attention offload | `--enable-attn-offloading` (cluster config sets `pim_config`) |
 | FP8 KV cache | (model config `quantization_config.kv_cache_scheme`) |

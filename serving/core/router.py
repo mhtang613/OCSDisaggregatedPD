@@ -1,4 +1,5 @@
 import bisect
+import heapq
 import json
 import random
 from .logger import get_logger
@@ -10,7 +11,8 @@ class Router:
             num_instances,
             schedulers, req_num,
             routing_policy="RR",
-            seed=42
+            seed=42,
+            pd_transfer=None,
     ):
         self.schedulers = schedulers
         self.num_instances = num_instances
@@ -35,6 +37,17 @@ class Router:
         self._deferred_sessions = {}     # session_id -> session state dict
         self._request_to_session = {}    # request_id -> (session_id, sub_request_index)
         self._next_request_id = 0        # monotonic counter for unique request IDs
+
+        # P/D transfer model (serving/core/ocs_model.py). None keeps the
+        # historical handoff: the prefill instance's trace ships KV to a shadow
+        # rank and the decode instance takes the request the moment prefill
+        # ends. With a model, the decode instance is chosen when prefill is
+        # admitted (so a proactive circuit can be set up), the handoff is
+        # delayed until the model says the KV has arrived, and the shadow
+        # sends are dropped so the bytes are charged once.
+        self.pd_transfer = pd_transfer
+        self._pending_handoffs = []      # heap of (ready_ns, seq, req, decode_idx)
+        self._handoff_seq = 0
 
         if self.routing_policy == "RR":
             self._select_instance = self._rr_select
@@ -202,18 +215,28 @@ class Router:
             sched = self.prefill_schedulers[instance_id]
 
             if sched.enable_prefix_caching:
-                sched.add_request([
+                new_req = sched.add_request([
                     req_data['index'], sched.model,
                     req_data['input_toks'], req_data['output_toks'],
                     req_data['arrival_time_ns'], sched.instance_id,
                     req_data.get('input_hash_ids', []), req_data.get('output_hash_ids', []),
                 ], is_init=self._is_init)
             else:
-                sched.add_request([
+                new_req = sched.add_request([
                     req_data['index'], sched.model,
                     req_data['input_toks'], req_data['output_toks'],
                     req_data['arrival_time_ns'], sched.instance_id,
                 ], is_init=self._is_init)
+
+            if self.pd_transfer is not None and sched.pd_type == "prefill" and self.decode_schedulers:
+                # The decode target is decided now, by the same load policy
+                # that picked the prefill instance, so the control plane can
+                # set the path up while the prefill runs. The load it sees is
+                # the decode pool's load at admission, not at prefill end.
+                decode_idx = self._select_instance(self.decode_schedulers, "decode")
+                new_req.decode_instance_id = self.decode_schedulers[decode_idx].instance_id
+                self.pd_transfer.reserve(sched.instance_id, new_req.decode_instance_id,
+                                         current_time_ns)
 
             self._pending_idx += 1
             routed += 1
@@ -299,10 +322,15 @@ class Router:
         return bool(self._deferred_sessions)
 
     def get_next_pending_arrival(self):
-        """Return the next pending request's arrival time, or None."""
+        """Return the next time something enters an instance: a pending
+        request's arrival or a queued P/D handoff's KV arrival, or None."""
+        nxt = None
         if self._pending_idx < len(self._pending_requests):
-            return self._pending_requests[self._pending_idx]['arrival_time_ns']
-        return None
+            nxt = self._pending_requests[self._pending_idx]['arrival_time_ns']
+        if self._pending_handoffs:
+            ready = self._pending_handoffs[0][0]
+            nxt = ready if nxt is None else min(nxt, ready)
+        return nxt
 
     # -----------------------------------------------------------------------
     # Legacy: upfront routing (kept for backward compat)
@@ -321,7 +349,52 @@ class Router:
                 scheduler.pd_type
             )
 
-    def transfer_prefill_request(self, requests):
+    # -----------------------------------------------------------------------
+    # Prefill/decode handoff
+    # -----------------------------------------------------------------------
+
+    def transfer_prefill_request(self, requests, current_time_ns=0):
+        """Hand prefilled requests to decode instances.
+
+        Without a transfer model this is immediate, as it always was. With one,
+        the request goes into a queue keyed by the time its KV lands on the
+        decode instance, and ``release_handoffs`` admits it there.
+        """
         for req in requests:
-            instance_id = self._select_instance(self.decode_schedulers, "decode")
-            self.decode_schedulers[instance_id].add_decode(req)
+            if self.pd_transfer is None:
+                instance_id = self._select_instance(self.decode_schedulers, "decode")
+                self.decode_schedulers[instance_id].add_decode(req)
+                continue
+            if req.decode_instance_id is None:
+                decode_idx = self._select_instance(self.decode_schedulers, "decode")
+                req.decode_instance_id = self.decode_schedulers[decode_idx].instance_id
+            else:
+                decode_idx = next(i for i, s in enumerate(self.decode_schedulers)
+                                  if s.instance_id == req.decode_instance_id)
+            prefill_sched = self.schedulers[req.instance_id]
+            # Whole-instance bytes: pd_kv_bytes is per rank, and one circuit
+            # serves the instance, so the ranks' shares add up on it.
+            nbytes = (prefill_sched.memory.pd_kv_bytes(req.num_computed_tokens)
+                      * prefill_sched.tp_size)
+            rec = self.pd_transfer.transfer(req.id, req.instance_id, req.decode_instance_id,
+                                            nbytes, current_time_ns)
+            req.kv_transfer_delay = rec.handoff_delay
+            self.logger.info(
+                "Request #%d KV %d -> %d: %.1f MiB, wait %d ns, transfer %d ns, arrives at %d",
+                req.id, req.instance_id, req.decode_instance_id, nbytes / 2**20,
+                rec.wait, rec.duration, rec.end)
+            heapq.heappush(self._pending_handoffs,
+                           (rec.end, self._handoff_seq, req, decode_idx))
+            self._handoff_seq += 1
+
+    def release_handoffs(self, current_time_ns):
+        """Admit every queued handoff whose KV has arrived by now."""
+        released = 0
+        while self._pending_handoffs and self._pending_handoffs[0][0] <= current_time_ns:
+            _, _, req, decode_idx = heapq.heappop(self._pending_handoffs)
+            self.decode_schedulers[decode_idx].add_decode(req)
+            released += 1
+        return released
+
+    def has_pending_handoffs(self):
+        return bool(self._pending_handoffs)

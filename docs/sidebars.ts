@@ -101,6 +101,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'simulator/specialized/pim-offload',
             'simulator/specialized/power-model',
+            'simulator/specialized/pd-disaggregation',
           ],
         },
         'simulator/reading-output',

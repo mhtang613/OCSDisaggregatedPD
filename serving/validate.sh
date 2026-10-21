@@ -151,6 +151,12 @@ SCENARIOS=(
     "pd_per_instance_config|--cluster-config $C/single_node_pd_per_instance_config.json --dataset $TRACE --num-reqs 10"
     "pd_sharegpt|--cluster-config $C/single_node_pd_instance.json --dataset $SG_L --num-reqs 20"
     "moe_pd|--cluster-config $C/single_node_moe_pd_instance.json --dataset $TRACE --num-reqs 10"
+    # Two prefill + two decode instances with an analytical KV transfer model
+    # (serving/core/ocs_model.py). The handoff is delayed by the fabric, so the
+    # clock moves with the transfer parameters in the config's pd_transfer block.
+    "pd_multi_shadow|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10"
+    "pd_multi_ocs|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10 --pd-transfer-model ocs"
+    "pd_multi_shared|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10 --pd-transfer-model shared"
     "heterogeneous|--cluster-config $C/single_node_heterogeneous.json --dataset $SG_Q32 --num-reqs 10"
 
     # --- PIM offloading ---

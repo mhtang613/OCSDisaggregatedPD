@@ -77,6 +77,12 @@ class Request:
         self.session_id = None
         self.sub_request_index = None
 
+        # P/D disaggregation with a transfer model: the decode instance chosen
+        # when prefill was admitted, and how long the KV handoff delayed the
+        # decode start (0 under the historical shadow-rank transfer).
+        self.decode_instance_id = None
+        self.kv_transfer_delay = 0
+
     # to print the request information
     def __str__(self):
         return str(self.__dict__) 

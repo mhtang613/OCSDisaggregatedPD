@@ -51,6 +51,11 @@ class Scheduler:
         self.req_num = req_num
         self.start_npu = start_npu
         self.pd_type = pd_type
+        # A prefill instance ships each chunk's KV to a shadow rank inside
+        # ASTRA-Sim unless a P/D transfer model (serving/core/ocs_model.py)
+        # charges the transfer analytically instead; __main__ clears this
+        # when one is active so the bytes are not billed twice.
+        self.emit_pd_kv_send = True
         self.enable_prefix_caching = enable_prefix_caching
         self.enable_prefix_sharing = enable_prefix_sharing
         self.enable_chunked_prefill = enable_chunked_prefill
@@ -553,7 +558,7 @@ class Scheduler:
                 decode_q_lens.append(1)
             if req.is_init:
                 req.set_que_delay(current)
-            if self.pd_type == "prefill":
+            if self.pd_type == "prefill" and self.emit_pd_kv_send:
                 # The paired decode instance needs this chunk's KV, plus the KV
                 # of any prefix-cache hit -- it was never computed here, but the
                 # decode side still needs it.
@@ -745,7 +750,7 @@ class Scheduler:
         # that has not arrived yet. Dynamically released agentic sub-requests
         # arrive mid-run, hence insort rather than append.
         bisect.insort(self.waiting, new_req, key=lambda r: (r.arrival, r.id))
-        return
+        return new_req
 
     def add_decode(self, req):
         """Take over a request whose prefill ran on another instance.

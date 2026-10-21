@@ -357,6 +357,19 @@ def build_cluster_config(astra_sim, cluster_config_path, enable_local_offloading
     link_bw = cluster_config["link_bw"]
     link_latency = cluster_config["link_latency"]
 
+    # Optional P/D transfer fabric description, consumed by
+    # serving/core/ocs_model.py when --pd-transfer-model is not 'shadow'.
+    # Validated here so a typo fails before ASTRA-Sim boots.
+    pd_transfer = cluster_config.get("pd_transfer")
+    if pd_transfer is not None:
+        if not isinstance(pd_transfer, dict):
+            raise TypeError("'pd_transfer' must be an object")
+        _allowed = {"reconfig_latency_ns", "circuit_bw", "circuit_latency_ns",
+                    "ports", "setup", "link_bw", "link_latency_ns", "links"}
+        unknown = set(pd_transfer) - _allowed
+        if unknown:
+            raise KeyError(f"Unknown 'pd_transfer' keys: {sorted(unknown)}; allowed: {sorted(_allowed)}")
+
     # Memory required keys
     mem_required_keys = ["mem_size", "mem_bw", "mem_latency"]
 
@@ -717,6 +730,7 @@ def build_cluster_config(astra_sim, cluster_config_path, enable_local_offloading
         "pim_models": pim_models,
         "link_bw": link_bw,
         "link_latency": link_latency,
+        "pd_transfer": pd_transfer,
         "collective_links": collective_links,
         "inputs_root": inputs_root,
         "network_config_path": network_config_path,

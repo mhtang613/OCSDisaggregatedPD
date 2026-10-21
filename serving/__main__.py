@@ -22,6 +22,7 @@ from serving.core.utils import (config_weight_dtype, config_kv_cache_dtype,
 from serving.core.hardware_defaults import apply_hardware_defaults, load_hardware_yaml
 from serving.core.cudagraph import resolve_graph_config, resolve_dp_shapes
 from serving.core.spec_decode import AcceptanceModel, published_defaults
+from serving.core.ocs_model import build_pd_transfer_model
 from serving.core.controller import *
 from serving.core.memory_model import *
 from serving.core.graph_generator import *
@@ -493,6 +494,15 @@ def main():
     parser.add_argument('--request-routing-policy', type=str, choices=['LOAD', 'RR', 'RAND', 'CUSTOM'], default='LOAD',
                         help='request routing policy across instances: LOAD (vLLM-style weighted least-loaded, default), '
                         'RR (round-robin), RAND (random), CUSTOM (user-defined)')
+    parser.add_argument('--pd-transfer-model', type=str, choices=['shadow', 'ocs', 'shared'],
+                        default='shadow', dest='pd_transfer_model',
+                        help='how prefilled KV reaches a decode instance in P/D disaggregation: '
+                        'shadow (default; per-layer sends to a shadow rank inside ASTRA-Sim, immediate '
+                        'handoff), ocs (an optical circuit switch with reconfiguration latency and '
+                        'dedicated circuits), shared (FIFO shared packet links, the congested baseline). '
+                        'ocs and shared read the cluster config\'s "pd_transfer" block and delay the '
+                        'decode admission by the modelled transfer; the decode target is chosen when '
+                        'prefill is admitted')
     parser.add_argument('--expert-routing-policy', type=str,
                         choices=['BALANCED', 'RR', 'RAND', 'CUSTOM'],
                         default='BALANCED',
@@ -813,7 +823,16 @@ def main():
     # Controller for astra-sim process communication
     controller = Controller(total_npu)
     # Global Request Router
-    router = Router(num_instances, schedulers, num_req, request_routing_policy)
+    pd_transfer = build_pd_transfer_model(
+        args.pd_transfer_model, cluster.get("pd_transfer"), prefill_instance, decode_instance,
+        cluster["link_bw"], cluster["link_latency"])
+    if pd_transfer is not None:
+        for sched in schedulers:
+            sched.emit_pd_kv_send = False
+        logger.info("P/D transfer model '%s' active: shadow-rank KV sends disabled, "
+                    "handoffs delayed by the modelled transfer", pd_transfer.name)
+    router = Router(num_instances, schedulers, num_req, request_routing_policy,
+                    pd_transfer=pd_transfer)
     # Power Modeling if enabled
     if power_modeling:
         power_model = PowerModel(power_configs)
@@ -921,6 +940,8 @@ def main():
         # Route newly arrived requests to instances based on current load
         if dataset is not None:
             router.route_arrived_requests(current)
+        # P/D handoffs whose KV has landed on the decode side by now.
+        router.release_handoffs(current)
 
         instance_id = npu2inst_mapping[sys]  # get instance id from NPU id
         node_id = inst2node_mapping[instance_id] # get node id from instance id
@@ -955,7 +976,7 @@ def main():
 
         # Add prefill ended requests to decode instance
         if instances[instance_id]["pd_type"] == "prefill" and len(finished_reqs) > 0:
-            router.transfer_prefill_request(finished_reqs)
+            router.transfer_prefill_request(finished_reqs, current)
 
         # An NPU that opened a DP round owes ASTRA-Sim that round's graph, and it
         # has to be handed over before the scheduler may open anything new. vLLM
@@ -1359,7 +1380,7 @@ def main():
                 )
         # check if all requests are done for current instance#
         # NOTE: 'instance_id' could occur in duplicate, because 'npu2inst_mapping[sys]' is not one-to-one mapping
-        if (instance_id not in decode_instance or is_prefill_done) and instance_id not in done_instance and schedulers[instance_id].is_request_empty() and not router.has_pending_requests() and not router.has_deferred_sessions():
+        if (instance_id not in decode_instance or is_prefill_done) and instance_id not in done_instance and schedulers[instance_id].is_request_empty() and not router.has_pending_requests() and not router.has_deferred_sessions() and not router.has_pending_handoffs():
             # For DP groups: only mark done when ALL members of the group are empty
             dg = inst_dp_group.get(instance_id)
             if dg is not None:
@@ -1404,7 +1425,7 @@ def main():
             # Built before the jump below: _pass_response compares against
             # the clock ASTRA-Sim is actually at, not the one we skip to.
             pass_msg = _pass_response(router, current)
-            if router.has_deferred_sessions() or router.has_pending_requests():
+            if router.has_deferred_sessions() or router.has_pending_requests() or router.has_pending_handoffs():
                 next_arrival = router.get_next_pending_arrival()
                 if next_arrival is not None and next_arrival > current:
                     current = next_arrival
@@ -1499,6 +1520,11 @@ def main():
         print_rule(f"[sim.tagline]Instance \\[{i}][/]")
         schedulers[i].print_result()
         print_rule()
+    if pd_transfer is not None:
+        print_rule("[sim.tagline]P/D KV Transfer[/]")
+        for line in pd_transfer.summary_lines():
+            print_markup(line)
+        print_rule()
     
     # Important informations about metrics
     # The TTFT (Time to First Token) in our simulator differs from vllm. 
@@ -1511,6 +1537,12 @@ def main():
         print(f"Saving each request's information to output file: {output_file}")
         for i in range(num_instances):
             schedulers[i].save_output(output_file, is_append=False if i == 0 else True)
+        if pd_transfer is not None:
+            root, ext = os.path.splitext(output_file)
+            transfer_file = f"{root}_pd_transfer{ext or '.csv'}"
+            pd_transfer.save_records(transfer_file if os.path.isabs(transfer_file)
+                                     else os.path.join('..', transfer_file))
+            print(f"Saving P/D transfer records to: {transfer_file}")
 
     # --save-trace-text writes the text into the run directory, so keeping it
     # is implied: producing the text and then deleting it would be pointless.

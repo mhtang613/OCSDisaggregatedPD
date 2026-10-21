@@ -15,6 +15,7 @@ serving/                        Python package
 │   ├── graph_generator.py      Chakra protobuf graph generation
 │   ├── controller.py           IPC with ASTRA-Sim subprocess
 │   ├── router.py               request routing across instances
+│   ├── ocs_model.py            P/D KV transfer models (optical circuit switch, shared links)
 │   ├── gate_function.py        MoE expert token routing (incl. group-limited)
 │   ├── spec_decode.py          speculative-decoding acceptance model
 │   ├── cudagraph.py            target graph capture grid and local/DP forward shapes
@@ -256,7 +257,16 @@ cache lookup. Add custom scheduling policies here.
 Routes incoming requests across instances in real-time based on current system state.
 Default policy `LOAD` uses vLLM-style weighted least-loaded scoring (`waiting * 4 + running`).
 Requests are routed at their arrival time during the simulation loop, not upfront.
-Handles request transfer in Prefill/Decode disaggregation mode.
+Handles request transfer in Prefill/Decode disaggregation mode: immediate by default,
+or queued until the KV has arrived when a transfer model from `ocs_model.py` is active.
+
+### `ocs_model.py`
+
+Analytical prefill-to-decode KV transfer models selected by `--pd-transfer-model`.
+`ocs` models an optical circuit switch (per-instance ports, circuit reconfiguration
+latency, dedicated congestion-free circuits, proactive or reactive setup); `shared`
+models FIFO packet links as the congested baseline. Both delay the decode admission
+and write a per-transfer CSV beside `--output`.
 
 ### `gate_function.py`
 

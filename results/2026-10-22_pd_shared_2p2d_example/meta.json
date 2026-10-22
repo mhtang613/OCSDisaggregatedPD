@@ -1,0 +1,16 @@
+{
+  "session": "2026-10-22_pd_shared_2p2d_example",
+  "label": "shared FIFO link baseline for the 2p2d OCS example",
+  "command": "python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shared --dataset workloads/example_trace.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_shared_2p2d_example.csv",
+  "exec": "docker exec servingsim_docker bash -c cd /app/LLMServingSim && python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shared --dataset workloads/example_trace.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_shared_2p2d_example.csv",
+  "git_commit": "d4e0aeb",
+  "serving_or_configs_dirty": false,
+  "started": "2026-10-22T11:53:48",
+  "finished": "2026-10-22T11:53:50",
+  "exit_code": 0,
+  "archived_outputs": [
+    "results/2026-10-22_pd_shared_2p2d_example/outputs/2026-10-22_pd_shared_2p2d_example.csv",
+    "results/2026-10-22_pd_shared_2p2d_example/outputs/2026-10-22_pd_shared_2p2d_example_pd_transfer.csv"
+  ],
+  "log": "results/2026-10-22_pd_shared_2p2d_example/logs/terminal_output.log"
+}

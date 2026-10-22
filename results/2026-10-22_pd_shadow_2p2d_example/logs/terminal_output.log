@@ -1,0 +1,117 @@
+─────────────────────────────── LLMServingSim2.0 ───────────────────────────────
+  A Unified Simulator for Heterogeneous Hardware and Serving Techniques in LLM  
+────────────────────────────────────────────────────────────────────────────────
+      _    _    __  __ ___              _           ___ _       ___   __        
+     | |  | |  |  \/  / __| ___ _ ___ _(_)_ _  __ _/ __(_)_ __ |_  ) /  \       
+     | |__| |__| |\/| \__ \/ -_) '_\ V / | ' \/ _` \__ \ | '  \ / / | () |      
+     |____|____|_|  |_|___/\___|_|  \_/|_|_||_\__, |___/_|_|_|_/___(_)__/       
+                                              |___/                             
+────────────────────────────────────────────────────────────────────────────────
+                              Input configuration                               
+
+  • Cluster config             : configs/cluster/single_node_multi_pd_ocs_instance.json
+  • Run ID                     : run_1792700887370871_3499
+  • ASTRA-Sim inputs root      : /app/LLMServingSim/astra-sim/inputs/runs/run_1792700887370871_3499
+  • Dataset                    : workloads/example_trace.jsonl
+  • Max num seqs               : 128
+  • Max batched tokens         : 2048
+  • Block size (tokens)        : 16
+  • Request routing            : LOAD
+  • Expert routing             : BALANCED
+  • Prefix caching             : ENABLED
+  • Chunked prefill            : ENABLED
+  • Prefix caching scheme      : xPU-Only
+  • Centralized prefix caching : DISABLED
+  • Offload attention to PIM   : DISABLED
+  • Sub-batch interleaving     : DISABLED
+  • Network backend            : analytical
+  • Log interval (s)           : 1.0
+  • Log level                  : WARNING
+────────────────────────────────────────────────────────────────────────────────
+                            KV Cache Initialization                             
+
+  • Instance [0] : 585248 tokens / 36578 blocks (71.44 GiB/rank at util 0.90)
+  • Instance [1] : 585248 tokens / 36578 blocks (71.44 GiB/rank at util 0.90)
+  • Instance [2] : 585248 tokens / 36578 blocks (71.44 GiB/rank at util 0.90)
+  • Instance [3] : 585248 tokens / 36578 blocks (71.44 GiB/rank at util 0.90)
+────────────────────────────────────────────────────────────────────────────────
+▶ Starting simulation...
+
+[1.0s] Avg prompt throughput: 115.0 tokens/s, Avg generation throughput: 299.0 tokens/s
+        ├─Running Instance[0]: 0 reqs, Waiting: 0 reqs, Total # 1 NPUs, Each NPU Memory Usage 15320.51 MB (15.585 % Used), Prefix Cache Hit ratio 0.00 %, (0 / 72)
+        ├─Running Instance[1]: 0 reqs, Waiting: 0 reqs, Total # 1 NPUs, Each NPU Memory Usage 15318.51 MB (15.583 % Used), Prefix Cache Hit ratio 0.00 %, (0 / 43)
+        ├─Running Instance[2]: 3 reqs, Waiting: 0 reqs, Total # 1 NPUs, Each NPU Memory Usage 15348.51 MB (15.613 % Used)
+        ├─Running Instance[3]: 3 reqs, Waiting: 0 reqs, Total # 1 NPUs, Each NPU Memory Usage 15338.51 MB (15.603 % Used)
+        └─Node[0]: Total CPU Memory Usage 0.00 MB, 0.000 % Used (Instance[0]: 0.00 %, Instance[1]: 0.00 %, Instance[2]: 0.00 %, Instance[3]: 0.00 %)
+────────────────────────────────────────────────────────────────────────────────
+▶ Exiting simulation...
+
+Checking Non-Exited Systems ...
+All Request Has Been Exited
+────────────────────────────────────────────────────────────────────────────────
+▶ Simulation results...
+
+Total simulation time: 0h 0m 1.105s
+────────────────────────────── Throughput Results ──────────────────────────────
+Total requests:                                                     10
+Total clocks (ns):                                                  1656765198
+Total latency (s):                                                  1.657
+Total input tokens:                                                 120
+Total generated tokens:                                             581
+Request throughput (req/s):                                         6.04
+Average prompt throughput (tok/s):                                  72.43
+Average generation throughput (tok/s):                              350.68
+Total token throughput (tok/s):                                     423.11
+Throughput per 1 sec ([prompt_throughput], [gen_throughput]): [(115.0, 299.0)]
+────────────────────────────────────────────────────────────────────────────────
+──────────────────────────── Prefix Caching Results ────────────────────────────
+Total requested prompt tokens:                                      120
+NPU prefix hit prompt tokens:                                       0
+NPU prefix hit ratio (%):                                           0.00
+Total prefix hit ratio (%):                                         0.00
+────────────────────────────────────────────────────────────────────────────────
+───────────────────────────────── Instance [0] ─────────────────────────────────
+───────────────────────────── Time to First Token ──────────────────────────────
+No Time data available
+─────────────────── Time per Output Token (excl. 1st token) ────────────────────
+No Time data available
+───────────────────────────── Inter-token Latency ──────────────────────────────
+No Inter-token data available
+────────────────────────────────────────────────────────────────────────────────
+───────────────────────────────── Instance [1] ─────────────────────────────────
+───────────────────────────── Time to First Token ──────────────────────────────
+No Time data available
+─────────────────── Time per Output Token (excl. 1st token) ────────────────────
+No Time data available
+───────────────────────────── Inter-token Latency ──────────────────────────────
+No Inter-token data available
+────────────────────────────────────────────────────────────────────────────────
+───────────────────────────────── Instance [2] ─────────────────────────────────
+───────────────────────────── Time to First Token ──────────────────────────────
+Mean TTFT (ms):                                                     11.18
+Median TTFT (ms):                                                   11.20
+P99 TTFT (ms):                                                      11.26
+─────────────────── Time per Output Token (excl. 1st token) ────────────────────
+Mean TPOT (ms):                                                     11.18
+Median TPOT (ms):                                                   11.13
+P99 TPOT (ms):                                                      11.30
+───────────────────────────── Inter-token Latency ──────────────────────────────
+Mean ITL (ms) :                                                     11.15
+Median ITL (ms) :                                                   11.05
+P99 ITL (ms) :                                                      12.79
+────────────────────────────────────────────────────────────────────────────────
+───────────────────────────────── Instance [3] ─────────────────────────────────
+───────────────────────────── Time to First Token ──────────────────────────────
+Mean TTFT (ms):                                                     11.38
+Median TTFT (ms):                                                   11.22
+P99 TTFT (ms):                                                      11.75
+─────────────────── Time per Output Token (excl. 1st token) ────────────────────
+Mean TPOT (ms):                                                     11.44
+Median TPOT (ms):                                                   11.30
+P99 TPOT (ms):                                                      12.03
+───────────────────────────── Inter-token Latency ──────────────────────────────
+Mean ITL (ms) :                                                     11.25
+Median ITL (ms) :                                                   11.07
+P99 ITL (ms) :                                                      18.53
+────────────────────────────────────────────────────────────────────────────────
+Saving each request's information to output file: outputs/2026-10-22_pd_shadow_2p2d_example.csv

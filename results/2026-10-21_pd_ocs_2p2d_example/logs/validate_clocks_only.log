@@ -1,0 +1,76 @@
+SCENARIO                   RESULT CLOCKS         NOTE
+single                     PASS   1672752572    
+single_sharegpt            PASS   13329026915   
+single_mixed               PASS   193420036826  
+multi                      PASS   1666850305    
+multi_sharegpt             PASS   11575819671   
+moe_multi                  PASS   1788439346    
+memory_instance            PASS   1672752572    
+prefix_cpu_pool            PASS   1666850305    
+prefix_cpu_pool_sharegpt   PASS   11575819671   
+dual_node_multi            PASS   1676562202    
+dual_prefix_cpu_pool       PASS   1676562202    
+prefix_cxl_pool            PASS   12225471231   
+cxl                        PASS   12225471231   
+local_offloading           PASS   1733907506    
+chunked_prefill_512        PASS   13436413702   
+chunked_prefill_off        PASS   13180837816   
+long_prefill_threshold     PASS   13437381219   
+max_num_seqs_8             PASS   25959338372   
+skip_prefill               PASS   1672752572    
+saturated                  PASS   20683996990   
+saturated_prefix_off       PASS   20719645556   
+saturated_no_reserve       PASS   20805421664   
+saturated_cpu_pool         PASS   20565753012   
+saturated_block_size_64    PASS   20692287868   
+saturated_wide_batch       PASS   20562178009   
+routing_rr                 PASS   1666850305    
+routing_rand               PASS   1672027990    
+expert_routing_rr          PASS   1715103956    
+expert_routing_rand        PASS   2106513632    
+no_block_copy              PASS   2001000095    
+pp                         PASS   1804961970    
+tp_pp                      PASS   1487916102    
+dp                         PASS   1459587216    
+dp_pp                      PASS   1731391769    
+multi_instance_8npu        PASS   1444797473    
+moe                        PASS   2001000095    
+moe_pp                     PASS   1834594784    
+moe_dp_ep                  PASS   2054678636    
+moe_dp_tp                  PASS   3254475464    
+moe_dp_pp                  PASS   2036358523    
+moe_dp_tp_pp               PASS   1752141377    
+dual_node_moe_dp_ep        PASS   1469552912    
+dp_pp_uneven               PASS   14546377273   
+moe_dp_pp_uneven           PASS   8736976030    
+moe_dp_tp_pp_uneven        PASS   11570673913   
+moe_dp_ep_uneven           PASS   16325131441   
+pd                         PASS   1658182709    
+pd_per_instance_config     PASS   1658182709    
+pd_sharegpt                PASS   13145456979   
+moe_pd                     PASS   2147901748    
+pd_multi_shadow            NEW    1656765198     no baseline recorded
+pd_multi_ocs               NEW    1655233792     no baseline recorded
+pd_multi_shared            NEW    1658735427     no baseline recorded
+heterogeneous              PASS   22537088850   
+pim                        PASS   1654985981    
+pim_sub_batch              PASS   2656365487    
+power                      PASS   1672752572    
+agentic_single             PASS   55392972911   
+agentic_moe_dp_ep          PASS   51288509627   
+hybrid                     PASS   4781444558    
+hybrid_prefix_off          PASS   4781444558    
+hybrid_tp                  PASS   8426676060    
+hybrid_pp                  PASS   4686922673    
+sparse_mla                 PASS   3576751922    
+sparse_mla_dp_ep           PASS   6507210163    
+sparse_gqa                 PASS   2830511007    
+spec_hybrid                PASS   1489226574    
+spec_sparse_mla            PASS   3216960053    
+spec_sparse_gqa            PASS   1719869751    
+spec_pp                    PASS   1414952342    
+spec_dp_ep                 PASS   3795053247    
+rtx4090_single             PASS   20106941997   
+rtx4090_multi              PASS   17256331060   
+
+Behaviour: 3/73 scenarios differ. Logs in /tmp/tmp.VObA73aHq7

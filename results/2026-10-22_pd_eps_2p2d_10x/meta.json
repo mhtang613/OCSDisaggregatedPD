@@ -1,0 +1,16 @@
+{
+  "session": "2026-10-22_pd_eps_2p2d_10x",
+  "label": "electrical packet switch baseline (FIFO shared links) on 10x request sizes",
+  "command": "python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shared --dataset workloads/example_trace_10x.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_eps_2p2d_10x.csv",
+  "exec": "docker exec servingsim_docker bash -c cd /app/LLMServingSim && python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shared --dataset workloads/example_trace_10x.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_eps_2p2d_10x.csv",
+  "git_commit": "d4e0aeb",
+  "serving_or_configs_dirty": false,
+  "started": "2026-10-22T16:27:41",
+  "finished": "2026-10-22T16:27:51",
+  "exit_code": 0,
+  "archived_outputs": [
+    "results/2026-10-22_pd_eps_2p2d_10x/outputs/2026-10-22_pd_eps_2p2d_10x.csv",
+    "results/2026-10-22_pd_eps_2p2d_10x/outputs/2026-10-22_pd_eps_2p2d_10x_pd_transfer.csv"
+  ],
+  "log": "results/2026-10-22_pd_eps_2p2d_10x/logs/terminal_output.log"
+}

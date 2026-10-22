@@ -1,0 +1,15 @@
+{
+  "session": "2026-10-22_pd_shadow_2p2d_example",
+  "label": "original in-ASTRA-Sim shadow-rank transfer on the base workload",
+  "command": "python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shadow --dataset workloads/example_trace.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_shadow_2p2d_example.csv",
+  "exec": "docker exec servingsim_docker bash -c cd /app/LLMServingSim && python -m serving --cluster-config configs/cluster/single_node_multi_pd_ocs_instance.json --block-size 16 --pd-transfer-model shadow --dataset workloads/example_trace.jsonl --num-reqs 10 --output outputs/2026-10-22_pd_shadow_2p2d_example.csv",
+  "git_commit": "d4e0aeb",
+  "serving_or_configs_dirty": false,
+  "started": "2026-10-22T16:29:26",
+  "finished": "2026-10-22T16:29:28",
+  "exit_code": 0,
+  "archived_outputs": [
+    "results/2026-10-22_pd_shadow_2p2d_example/outputs/2026-10-22_pd_shadow_2p2d_example.csv"
+  ],
+  "log": "results/2026-10-22_pd_shadow_2p2d_example/logs/terminal_output.log"
+}

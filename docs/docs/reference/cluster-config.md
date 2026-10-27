@@ -170,6 +170,7 @@ page.
   "circuit_latency_ns": 2000,
   "ports": 1,
   "setup": "proactive",
+  "policy": "greedy",
   "link_bw": 16,
   "link_latency_ns": 20000,
   "links": 1
@@ -183,6 +184,7 @@ page.
 | `circuit_latency_ns` | `ocs` | top-level `link_latency` | Propagation latency added to each transfer |
 | `ports` | `ocs` | `1` | Fabric ports per instance. A transfer needs one circuit between a port of the prefill instance and a port of the decode instance, and a port carries one circuit |
 | `setup` | `ocs` | `"proactive"` | `proactive` requests the circuit when prefill is admitted, so the reconfiguration overlaps the prefill; `reactive` requests it when prefill ends |
+| `policy` | `ocs` | `"greedy"` | What a reservation may do to a circuit other requests still need. `greedy` re-points the port whose circuit frees up soonest even if reservations are waiting on it, and the displaced requests rebuild it at transfer time, which cascades under load. `wait` only takes an unconnected port or one whose circuit has no outstanding reservation, defers the reservation to transfer time if there is none, and displaces the least-waited-on circuit only when a transfer must run |
 | `link_bw` | `shared` | top-level `link_bw` | Bandwidth of one shared link in **GiB/s** |
 | `link_latency_ns` | `shared` | top-level `link_latency` | Latency added to each transfer |
 | `links` | `shared` | `1` | Number of FIFO links; a transfer takes the earliest-free one |

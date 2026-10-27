@@ -157,6 +157,8 @@ SCENARIOS=(
     "pd_multi_shadow|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10"
     "pd_multi_ocs|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10 --pd-transfer-model ocs"
     "pd_multi_shared|--cluster-config $C/single_node_multi_pd_ocs_instance.json --dataset $TRACE --num-reqs 10 --pd-transfer-model shared"
+    "pd_multi_ocs_wait|--cluster-config $C/single_node_multi_pd_ocs_wait_instance.json --dataset $SG_L --num-reqs 20 --pd-transfer-model ocs"
+    "pd_multi_ocs_circuit|--cluster-config $C/single_node_multi_pd_ocs_wait_instance.json --dataset $SG_L --num-reqs 20 --pd-transfer-model ocs --request-routing-policy CIRCUIT"
     "heterogeneous|--cluster-config $C/single_node_heterogeneous.json --dataset $SG_Q32 --num-reqs 10"
 
     # --- PIM offloading ---

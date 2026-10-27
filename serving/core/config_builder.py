@@ -365,7 +365,7 @@ def build_cluster_config(astra_sim, cluster_config_path, enable_local_offloading
         if not isinstance(pd_transfer, dict):
             raise TypeError("'pd_transfer' must be an object")
         _allowed = {"reconfig_latency_ns", "circuit_bw", "circuit_latency_ns",
-                    "ports", "setup", "link_bw", "link_latency_ns", "links"}
+                    "ports", "setup", "policy", "link_bw", "link_latency_ns", "links"}
         unknown = set(pd_transfer) - _allowed
         if unknown:
             raise KeyError(f"Unknown 'pd_transfer' keys: {sorted(unknown)}; allowed: {sorted(_allowed)}")

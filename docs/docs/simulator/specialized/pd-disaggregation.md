@@ -78,6 +78,19 @@ two different decode instances serialize on that port: the second waits for
 the first transfer to finish and then for a reconfiguration. Raising `ports`
 is how to model an instance with several fabric links.
 
+`policy` is the control plane's rule for contended ports. `greedy` (the
+default) takes the port whose circuit frees up soonest, even if other
+reservations are waiting on that circuit; the displaced requests then have to
+rebuild it when their transfer runs, which can displace the newcomer in turn.
+Under load that cascade makes nearly every transfer pay a reconfiguration.
+`wait` is non-preemptive: a reservation may only take an unconnected port or
+one whose circuit has no outstanding reservation; if there is none it is
+deferred, and the circuit is set up when the transfer runs, displacing the
+circuit with the fewest requests waiting on it. A deferred reservation loses
+its proactive head start but never tears down a circuit someone needs. On a
+2+2 cluster at 15 requests/s per prefill instance with a 100 ms switch, the
+change moves mean handoff delay from 1.97 s to 132 ms.
+
 ### `shared`: FIFO packet links
 
 The baseline. `links` links of `link_bw` GiB/s each; a transfer takes the
@@ -86,6 +99,29 @@ starts. Contention is queueing delay. It is deliberately simple, a
 store-and-forward serialization rather than a fluid processor-sharing
 model, so the two models differ only in how the fabric is shared and
 whether setup costs anything.
+
+### Circuit-aware routing
+
+With `LOAD` routing the decode instance is whichever is least loaded, so
+consecutive requests from one prefill instance scatter across every decode
+instance and, with few ports, almost every transfer needs a fresh circuit.
+`--request-routing-policy CIRCUIT` is the scheduler half of the co-design:
+the prefill instance is still picked by load, but for the decode pick the
+router asks the fabric what each candidate would cost
+(`PDTransferModel.routing_cost`: nothing for a circuit that is up or coming
+up, one reconfiguration for idle ports, more for a port others are waiting
+on) and takes the cheapest among the decode instances whose normalized load
+is within `--circuit-load-tolerance` of the least-loaded one. Load breaks
+ties, so an idle circuit is never preferred over a much emptier instance.
+
+On an 8+8 cluster at 15 requests/s per prefill instance, one port per
+instance, 20 ms reconfiguration and the `wait` policy, this takes the run
+from 251 reconfigurations and 82 ms mean handoff delay to 8 reconfigurations
+(one per pair, a standing matching) and 0.5 ms, with the decode load still
+exactly balanced at 30 requests per instance. The run summary reports how
+many decode picks CIRCUIT made and how many differed from what `LOAD` would
+have chosen. Without a transfer model that has per-pair state the policy is
+identical to `LOAD`.
 
 ## Reading the result
 

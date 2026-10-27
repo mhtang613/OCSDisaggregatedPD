@@ -491,9 +491,14 @@ def main():
                         help='how the accepted count is drawn: FIXED (default, every draft '
                         'position at the pooled rate), DECAY (per-position rates, which fall with '
                         'draft position -- same mean, different spread), CUSTOM (user-defined)')
-    parser.add_argument('--request-routing-policy', type=str, choices=['LOAD', 'RR', 'RAND', 'CUSTOM'], default='LOAD',
+    parser.add_argument('--request-routing-policy', type=str, choices=['LOAD', 'RR', 'RAND', 'CIRCUIT', 'CUSTOM'], default='LOAD',
                         help='request routing policy across instances: LOAD (vLLM-style weighted least-loaded, default), '
-                        'RR (round-robin), RAND (random), CUSTOM (user-defined)')
+                        'RR (round-robin), RAND (random), CIRCUIT (P/D disaggregation with --pd-transfer-model ocs: '
+                        'LOAD for the prefill pick; for the decode pick, the cheapest fabric path among decode '
+                        'instances within --circuit-load-tolerance of the least-loaded one), CUSTOM (user-defined)')
+    parser.add_argument('--circuit-load-tolerance', type=float, default=0.1, dest='circuit_load_tolerance',
+                        help='CIRCUIT routing only: how much more normalized load (fraction of max_num_seqs) a decode '
+                        'instance may carry than the least-loaded one and still be chosen for its circuit (default 0.1)')
     parser.add_argument('--pd-transfer-model', type=str, choices=['shadow', 'ocs', 'shared'],
                         default='shadow', dest='pd_transfer_model',
                         help='how prefilled KV reaches a decode instance in P/D disaggregation: '
@@ -831,8 +836,10 @@ def main():
             sched.emit_pd_kv_send = False
         logger.info("P/D transfer model '%s' active: shadow-rank KV sends disabled, "
                     "handoffs delayed by the modelled transfer", pd_transfer.name)
+    if request_routing_policy == "CIRCUIT" and pd_transfer is None:
+        logger.warning("--request-routing-policy CIRCUIT without a P/D transfer model behaves exactly as LOAD")
     router = Router(num_instances, schedulers, num_req, request_routing_policy,
-                    pd_transfer=pd_transfer)
+                    pd_transfer=pd_transfer, circuit_load_tolerance=args.circuit_load_tolerance)
     # Power Modeling if enabled
     if power_modeling:
         power_model = PowerModel(power_configs)
@@ -1524,6 +1531,9 @@ def main():
         print_rule("[sim.tagline]P/D KV Transfer[/]")
         for line in pd_transfer.summary_lines():
             print_markup(line)
+        if request_routing_policy == "CIRCUIT":
+            print_markup(f"CIRCUIT routing: {router.circuit_decisions} decode picks, "
+                         f"{router.circuit_picks} differed from LOAD (tolerance {args.circuit_load_tolerance:g})")
         print_rule()
     
     # Important informations about metrics

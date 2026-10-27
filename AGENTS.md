@@ -1380,6 +1380,19 @@ Three things change when one is active, all in Python:
   (`has_pending_handoffs`), or a decode instance is declared done with KV in
   flight.
 
+The OCS model's `policy` key selects the contended-port rule: `greedy` (default,
+the recorded baselines depend on it) displaces circuits that still have
+reservations waiting, which cascades under load; `wait` is non-preemptive and
+defers a reservation to transfer time instead. `_outstanding` counts
+reservations per pair and is what `wait` consults; `greedy` ignores it, so the
+default code path is unchanged.
+
+`--request-routing-policy CIRCUIT` picks the decode instance by
+`PDTransferModel.routing_cost` among those within `--circuit-load-tolerance`
+of the least load (`Router._circuit_select`); prefill is still picked by LOAD,
+and without a transfer model it is LOAD exactly. It is what makes the OCS
+competitive: the LOAD pick scatters pairs so every transfer reconfigures.
+
 TTFT is deliberately untouched: the prefill instance produces the first token,
 as in vLLM's disaggregated connectors. The transfer lands in TPOT and latency,
 and in `Request.kv_transfer_delay`. The per-request CSV columns are unchanged

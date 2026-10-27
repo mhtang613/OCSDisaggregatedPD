@@ -26,7 +26,14 @@ Three models:
   time at ``circuit_bw`` with ``circuit_latency_ns`` of propagation, and is
   congestion-free by construction. With ``setup: proactive`` the circuit is
   requested when prefill *starts*, so the reconfiguration overlaps prefill;
-  with ``reactive`` it is requested when prefill ends.
+  with ``reactive`` it is requested when prefill ends. ``policy`` decides what
+  a reservation may do to a circuit that other requests still need:
+  ``greedy`` re-points the port whose circuit frees up soonest, even if that
+  circuit has reservations waiting on it (the displaced requests then rebuild
+  it at transfer time, which under load cascades); ``wait`` only takes a port
+  that is unconnected or whose circuit has no outstanding reservation, defers
+  the reservation to transfer time if there is none, and displaces the
+  least-waited-on circuit only when a transfer actually has to run.
 - ``shared``: a packet fabric reduced to ``links`` FIFO links of
   ``link_bw`` each. A transfer takes the earliest-free link; contention shows
   up as queueing delay. This is the baseline the OCS is compared against.
@@ -78,12 +85,18 @@ class TransferRecord:
 
 
 class PDTransferModel:
-    """Base class: the two calls the router makes, plus the record keeping."""
+    """Base class: the calls the router makes, plus the record keeping."""
 
     name = "base"
 
     def __init__(self):
         self.records = []
+
+    def routing_cost(self, prefill, decode, now):
+        """Estimated extra delay, in ns, a transfer from ``prefill`` to
+        ``decode`` reserved now would pay for the fabric. Zero for a fabric
+        with no per-pair state; the ``CIRCUIT`` routing policy minimizes it."""
+        return 0
 
     def reserve(self, prefill, decode, now):
         """A request bound for ``decode`` has just started prefill on
@@ -150,23 +163,31 @@ class OCSTransferModel(PDTransferModel):
     name = "ocs"
 
     def __init__(self, prefill_instances, decode_instances, reconfig_latency_ns,
-                 circuit_bw, circuit_latency_ns=0, ports=1, setup="proactive"):
+                 circuit_bw, circuit_latency_ns=0, ports=1, setup="proactive", policy="greedy"):
         super().__init__()
         if setup not in ("proactive", "reactive"):
             raise ValueError(f"pd_transfer.setup must be 'proactive' or 'reactive', got {setup!r}")
+        if policy not in ("greedy", "wait"):
+            raise ValueError(f"pd_transfer.policy must be 'greedy' or 'wait', got {policy!r}")
         if ports < 1:
             raise ValueError("pd_transfer.ports must be at least 1")
+        self.policy = policy
         self.reconfig_latency_ns = int(reconfig_latency_ns)
         self.circuit_bw = float(circuit_bw)
         self.circuit_latency_ns = int(circuit_latency_ns)
         self.setup = setup
         self.ports = {inst: [_Port(inst, i) for i in range(ports)]
                       for inst in list(prefill_instances) + list(decode_instances)}
+        self._prefill_set = set(prefill_instances)
         # (prefill, decode) -> circuit-ready time of a proactive reservation
         # that has not been consumed by a transfer yet.
         self._reserved = {}
+        # (prefill, decode) -> reservations made and not yet transferred. The
+        # ``wait`` policy reads it to know which circuits are still needed.
+        self._outstanding = {}
         self.reconfigurations = 0
         self.reuse_hits = 0
+        self.deferred = 0
 
     # -- circuit bookkeeping -------------------------------------------------
 
@@ -186,6 +207,28 @@ class OCSTransferModel(PDTransferModel):
             return min(free, key=lambda p: p.busy_until)
         return min(ports, key=lambda p: p.busy_until)
 
+    def _circuit_outstanding(self, port):
+        if port.peer is None:
+            return 0
+        a, b = port.owner, port.peer[0]
+        key = (a, b) if a in self._prefill_set else (b, a)
+        return self._outstanding.get(key, 0)
+
+    def _pick_port_wait(self, inst, displace):
+        """``wait`` policy: an unconnected port, else one whose circuit nobody
+        is waiting on, else (only when ``displace``) the circuit with the
+        fewest reservations behind it. ``None`` means "nothing may be taken"."""
+        ports = self.ports[inst]
+        free = [p for p in ports if p.peer is None]
+        if free:
+            return min(free, key=lambda p: p.busy_until)
+        idle = [p for p in ports if self._circuit_outstanding(p) == 0]
+        if idle:
+            return min(idle, key=lambda p: p.busy_until)
+        if not displace:
+            return None
+        return min(ports, key=lambda p: (self._circuit_outstanding(p), p.busy_until))
+
     def _tear_down(self, port):
         if port.peer is None:
             return
@@ -194,16 +237,24 @@ class OCSTransferModel(PDTransferModel):
         far.peer = None
         port.peer = None
 
-    def _establish(self, prefill, decode, now):
+    def _establish(self, prefill, decode, now, displace=True):
         """Return (ready_time, reconfigured) for a circuit between the pair,
-        reusing one if it exists and reconfiguring otherwise."""
+        reusing one if it exists and reconfiguring otherwise. Under the
+        ``wait`` policy with ``displace=False`` it returns ``None`` instead of
+        taking a port that a reserved circuit still needs."""
         pair = self._connected_pair(prefill, decode)
         if pair is not None:
             p, q = pair
             self.reuse_hits += 1
             return max(now, p.busy_until, q.busy_until), False
-        p = self._pick_port(prefill, now)
-        q = self._pick_port(decode, now)
+        if self.policy == "greedy":
+            p = self._pick_port(prefill, now)
+            q = self._pick_port(decode, now)
+        else:
+            p = self._pick_port_wait(prefill, displace)
+            q = self._pick_port_wait(decode, displace)
+            if p is None or q is None:
+                return None
         start = max(now, p.busy_until, q.busy_until)
         ready = start + self.reconfig_latency_ns
         self._tear_down(p)
@@ -217,27 +268,66 @@ class OCSTransferModel(PDTransferModel):
 
     # -- router calls --------------------------------------------------------
 
+    def routing_cost(self, prefill, decode, now):
+        """What a reservation between the pair would wait for, as the router
+        sees it at admission time: nothing if a circuit is up or coming up,
+        one reconfiguration if idle ports exist on both sides, and a
+        reconfiguration plus the earliest port's remaining work otherwise."""
+        pair = self._connected_pair(prefill, decode)
+        if pair is not None:
+            p, q = pair
+            return max(0, max(p.busy_until, q.busy_until) - now)
+        res = self._reserved.get((prefill, decode))
+        if res is not None:
+            return max(0, res[0] - now)
+        if self.policy == "greedy":
+            p = self._pick_port(prefill, now)
+            q = self._pick_port(decode, now)
+        else:
+            p = self._pick_port_wait(prefill, displace=True)
+            q = self._pick_port_wait(decode, displace=True)
+        waiting = max(self._circuit_outstanding(p), self._circuit_outstanding(q))
+        start = max(now, p.busy_until, q.busy_until)
+        # A circuit others are waiting on costs them a rebuild as well; charge
+        # one reconfiguration per outstanding reservation so the router prefers
+        # a port nobody needs over one somebody does.
+        return (start - now) + self.reconfig_latency_ns * (1 + waiting)
+
     def reserve(self, prefill, decode, now):
         if self.setup != "proactive":
             return None
         key = (prefill, decode)
+        self._outstanding[key] = self._outstanding.get(key, 0) + 1
         if key in self._reserved:
-            # The pair already has a circuit coming up; it will be reused.
-            return self._reserved[key][0]
-        ready, reconfigured = self._establish(prefill, decode, now)
-        self._reserved[key] = (ready, reconfigured)
-        return ready
+            # The pair already has a circuit coming up (or a deferred
+            # reservation); this request will share whatever it gets.
+            res = self._reserved[key]
+            return res[0] if res is not None else None
+        res = self._establish(prefill, decode, now, displace=False)
+        if res is None:
+            # ``wait``: every port is holding a circuit someone is waiting on.
+            # Set the circuit up when the transfer runs instead.
+            self.deferred += 1
+            self._reserved[key] = None
+            return None
+        self._reserved[key] = res
+        return res[0]
 
     def transfer(self, request_id, prefill, decode, nbytes, now):
         key = (prefill, decode)
+        if self._outstanding.get(key, 0) > 0:
+            self._outstanding[key] -= 1
         if key in self._reserved:
-            ready, reconfigured = self._reserved.pop(key)
+            res = self._reserved.pop(key)
             pair = self._connected_pair(prefill, decode)
-            if pair is None:
-                # The reserved circuit was torn down by a later reservation on
-                # a shared port before this transfer ran. Re-establish it.
+            if res is None or pair is None:
+                # Deferred, or the reserved circuit was torn down by a later
+                # reservation on a shared port before this transfer ran.
+                # Establish it now; a transfer may displace.
                 ready, reconfigured = self._establish(prefill, decode, now)
                 pair = self._connected_pair(prefill, decode)
+            else:
+                ready, reconfigured = res
             p, q = pair
             ready = max(ready, p.busy_until, q.busy_until)
         else:
@@ -257,7 +347,8 @@ class OCSTransferModel(PDTransferModel):
             f"Circuit reconfigurations: {self.reconfigurations}, reused circuits: {self.reuse_hits}",
             f"Reconfiguration latency {self.reconfig_latency_ns} ns, circuit {self.circuit_bw:g} GiB/s "
             f"+ {self.circuit_latency_ns} ns, {len(next(iter(self.ports.values())))} port(s) per instance, "
-            f"{self.setup} setup",
+            f"{self.setup} setup, {self.policy} port policy"
+            + (f", {self.deferred} reservations deferred to transfer time" if self.policy == "wait" else ""),
         ]
 
 
@@ -310,6 +401,7 @@ def build_pd_transfer_model(kind, cfg, prefill_instances, decode_instances, defa
             circuit_latency_ns=cfg.get("circuit_latency_ns", default_link_latency),
             ports=int(cfg.get("ports", 1)),
             setup=cfg.get("setup", "proactive"),
+            policy=cfg.get("policy", "greedy"),
         )
     if kind == "shared":
         return SharedTransferModel(

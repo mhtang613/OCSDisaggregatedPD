@@ -24,7 +24,7 @@ docker start servingsim_docker          # if it is stopped
 docker exec -it servingsim_docker bash  # cwd is /app/LLMServingSim
 ```
 
-Nothing below needs a rebuild; the fabric models are Python under `serving/`.
+Nothing below needs a rebuild; the fabric models, port policy and routing are Python under `serving/`.
 
 ## The three fabrics
 
@@ -59,8 +59,16 @@ Fabric parameters come from the config's `pd_transfer` block:
 }
 ```
 
-Note the asymmetry as shipped: the packet link is 16 GiB/s, the circuit 50.
-Set `link_bw` to 50 to isolate contention from bandwidth.
+The hand-run config ships with a 16 GiB/s packet link against a 50 GiB/s
+circuit. The sweeps below do not use it: `experiments/gen_cluster.py` writes
+its own configs with both fabrics at 50 GiB/s, so bandwidth is never the
+difference between OCS and EPS there.
+
+`policy` (not shown above, default `greedy`) selects the port rule:
+`greedy` lets a reservation tear down a circuit other requests are waiting
+on; `wait` is non-preemptive.
+[configs/cluster/single_node_multi_pd_ocs_wait_instance.json](configs/cluster/single_node_multi_pd_ocs_wait_instance.json)
+is the same cluster with `"policy": "wait"`.
 
 ## Running (inside the container, from the repo root)
 
@@ -94,6 +102,21 @@ python -m serving \
     --output outputs/pd_ocs.csv
 ```
 
+### OCS with the non-preemptive port policy and circuit-aware routing
+
+```bash
+python -m serving \
+    --cluster-config configs/cluster/single_node_multi_pd_ocs_wait_instance.json \
+    --block-size 16 --pd-transfer-model ocs --request-routing-policy CIRCUIT \
+    --dataset workloads/example_trace.jsonl --num-reqs 10 \
+    --output outputs/pd_ocs_circuit.csv
+```
+
+`policy: wait` in that config stops a reservation from tearing down a circuit
+other requests are waiting on; `CIRCUIT` routing picks the decode instance
+the fabric can reach cheapest within a load tolerance. Together they are the
+scheduler/switch co-design.
+
 Swap `workloads/example_trace.jsonl` for `workloads/example_trace_10x.jsonl`
 for requests 10x longer. From the host, prefix any command with
 `docker exec servingsim_docker bash -c "cd /app/LLMServingSim && ..."`.
@@ -109,7 +132,7 @@ for requests 10x longer. From the host, prefix any command with
   transfer: pair, bytes, prefill end, circuit ready, transfer start/end, wait.
 - Sanity check: for each transfer, the first ITL in the request CSV minus the
   handoff delay in the transfer CSV should be a normal first decode step
-  (about 11 to 22 ms here). TTFT should be the same across the three fabrics.
+  (about 11 to 31 ms here). TTFT should be the same across the three fabrics.
 
 ## Archived runs and figures
 
@@ -133,6 +156,90 @@ shadow / EPS / OCS comparison at both request sizes is in
 Figures need matplotlib, which is only in the container; regenerate a
 session's with its `make_figures.sh`.
 
+## Sweeps
+
+The parameter sweeps are driven from [experiments/](experiments/README.md).
+`sweep.py` expands a phase into sessions under `results/`, generating the
+cluster configs and Poisson workloads it needs under `experiments/generated/`;
+`aggregate.py` turns a phase's sessions into a table and plots under
+`experiments/out/`. Both run from the host (`sweep.py` execs into the
+container) or inside it. A session whose `meta.json` records exit code 0 is
+skipped, so a sweep resumes where it stopped; `--force` reruns.
+
+```bash
+python experiments/sweep.py --list              # phases and run counts
+python experiments/sweep.py p1 --dry-run        # list sessions without running
+python experiments/sweep.py p1 --only 8p8d      # substring filter on session names
+```
+
+### Reproducing the phase 0 and phase 1 results
+
+Phase 0 is a 14-session sanity set (2+2 and 1+1, medium requests, mid load).
+Phase 1 is reconfiguration latency 10 to 100 ms in 10 ms steps, times load
+5 / 15 / 40 requests/s per prefill instance, at 2+2 and 8+8, with EPS and
+shadow references. Each phase was run three times, once per OCS variant;
+EPS and shadow are shared across the three and only run once.
+
+```bash
+# original controller: greedy ports, LOAD routing (sessions with no suffix)
+python experiments/sweep.py p0 --policy greedy --jobs 2
+python experiments/sweep.py p1 --policy greedy --jobs 2
+
+# non-preemptive ports, LOAD routing (sessions *_wait)
+python experiments/sweep.py p0 --jobs 2
+python experiments/sweep.py p1 --jobs 2
+
+# non-preemptive ports plus circuit-aware routing (sessions *_wait_circuit)
+python experiments/sweep.py p0 --routing CIRCUIT --jobs 2
+python experiments/sweep.py p1 --routing CIRCUIT --jobs 2
+```
+
+Phase 1 is 192 sessions in total; the 8+8 high-load runs take minutes each.
+Two parallel jobs was reliable on a Docker VM with 7.7 GB of RAM; four
+produced sporadic kills.
+
+Then aggregate and plot, inside the container (matplotlib lives there):
+
+```bash
+docker exec servingsim_docker bash -c "cd /app/LLMServingSim && \
+    python experiments/aggregate.py p0 && python experiments/aggregate.py p1"
+docker exec servingsim_docker bash -c "cd /app/LLMServingSim/experiments && \
+    python plot_high_load.py"
+```
+
+`aggregate.py` writes `experiments/out/p1.csv`, `p1.md` and the four
+`p1_reconfig_*.png` plots (greedy circles, wait triangles, wait + circuit
+squares; EPS dashed, shadow dotted). `plot_high_load.py` draws the two
+high-load comparisons, `p1_high_circuit_vs_eps.png` and
+`p1_high_circuit_vs_greedy.png`, from `p1.csv`.
+
+Finally, write the dated summary. The numbers section is drafted by a
+script; the narrative follows the `pd-sweep-summary` skill in
+`.claude/skills/pd-sweep-summary/SKILL.md`:
+
+```bash
+python .claude/skills/pd-sweep-summary/scripts/summary_tables.py p0 p1 \
+    --x-values 10,20,50,100 --out experiments/<MM_DD_YY>_summary.md
+```
+
+Spot-check a sweep before trusting it: each session's `summary.md` ends with
+a first-ITL-minus-handoff-delay table that should sit in the 11 to 31 ms
+band on this model, and `n_requests` in `p1.csv` should equal the workload
+size (rate x prefill instances x 2 s).
+
+### Where the results are
+
+- [experiments/10_27_26_summary.md](experiments/10_27_26_summary.md): the
+  findings as of 2026-10-27, with the headline table and plots.
+- [experiments/out/p1_REPORT.md](experiments/out/p1_REPORT.md) (greedy) and
+  [experiments/out/p1_REPORT_optimized.md](experiments/out/p1_REPORT_optimized.md)
+  (wait, wait + circuit): per-phase reports.
+- [experiments/out/p1.md](experiments/out/p1.md): one row per session.
+- `results/p0_*`, `results/p1_*`: the session archives themselves.
+
+Phases `p2` (topology), `p3` (request size) and `p4` (ports) are defined in
+`sweep.py` but have not been run.
+
 ## Regression check after code changes
 
 If you touch anything under `serving/`, run the recorded-clock suite inside
@@ -142,5 +249,6 @@ the container before trusting new results:
 ./serving/validate.sh --clocks-only
 ```
 
-Every pre-existing scenario must report PASS; `pd_multi_shadow`,
-`pd_multi_ocs` and `pd_multi_shared` cover the fabric models.
+Every pre-existing scenario must report PASS. Five scenarios cover this
+work: `pd_multi_shadow`, `pd_multi_ocs`, `pd_multi_shared`,
+`pd_multi_ocs_wait` and `pd_multi_ocs_circuit`.

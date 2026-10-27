@@ -25,3 +25,7 @@ python .claude/skills/pd-ocs-experiment/scripts/run_experiment.py \
 | `2026-10-22_pd_shadow_2p2d_10x` | shadow | Original shadow-rank transfer on the 10x workload |
 
 `2026-10-22_10x_COMPARISON.md` tabulates the six sessions above by fabric and request size.
+
+Sessions named `p<N>_...` or `full_...` belong to the sweeps in
+[experiments/](../experiments/README.md); their cross-run tables and plots are
+under `experiments/out/`.

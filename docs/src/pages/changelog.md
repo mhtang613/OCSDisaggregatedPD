@@ -27,6 +27,14 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 - `configs/cluster/single_node_multi_pd_ocs_instance.json`, a two-prefill,
   two-decode example, with `pd_multi_shadow` / `pd_multi_ocs` /
   `pd_multi_shared` regression scenarios in `serving/validate.sh`.
+- `pd_transfer.policy` for the OCS model: `greedy` (default) or `wait`, a
+  non-preemptive port rule that never displaces a circuit with reservations
+  waiting on it. `pd_multi_ocs_wait` scenario and
+  `single_node_multi_pd_ocs_wait_instance.json`.
+- `--request-routing-policy CIRCUIT` with `--circuit-load-tolerance`:
+  circuit-aware decode routing for OCS runs, choosing the cheapest fabric
+  path among decode instances within a load tolerance of the least-loaded.
+  `pd_multi_ocs_circuit` scenario.
 
 ## [v1.2.0] - 2026-10-06
 

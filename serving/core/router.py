@@ -13,6 +13,7 @@ class Router:
             routing_policy="RR",
             seed=42,
             pd_transfer=None,
+            circuit_load_tolerance=0.1,
     ):
         self.schedulers = schedulers
         self.num_instances = num_instances
@@ -49,17 +50,27 @@ class Router:
         self._pending_handoffs = []      # heap of (ready_ns, seq, req, decode_idx)
         self._handoff_seq = 0
 
+        # CIRCUIT: LOAD for the prefill pick, and for the decode pick the
+        # least fabric cost among decode instances whose load is within
+        # ``circuit_load_tolerance`` (in units of normalized load, i.e. a
+        # fraction of max_num_seqs) of the least-loaded one. This is the
+        # scheduler/switch co-design: keep KV on circuits that already exist
+        # unless that would pile load onto one decode instance. Without a
+        # fabric that has per-pair state it degenerates to LOAD exactly.
+        self.circuit_load_tolerance = float(circuit_load_tolerance)
         if self.routing_policy == "RR":
             self._select_instance = self._rr_select
         elif self.routing_policy == "RAND":
             self._select_instance = self._rand_select
-        elif self.routing_policy == "LOAD":
+        elif self.routing_policy in ("LOAD", "CIRCUIT"):
             self._select_instance = self._least_load_select
         elif self.routing_policy == "CUSTOM":
             self._select_instance = self._custom_select
         else:
             raise ValueError(f"Unknown routing_policy '{routing_policy}'. "
-                             "Supported: RR, RAND, LOAD, CUSTOM")
+                             "Supported: RR, RAND, LOAD, CIRCUIT, CUSTOM")
+        self.circuit_picks = 0      # decode picks where CIRCUIT overrode LOAD
+        self.circuit_decisions = 0  # decode picks CIRCUIT made in total
         self.logger = get_logger(self.__class__)
 
     # -----------------------------------------------------------------------
@@ -84,6 +95,15 @@ class Router:
     def _rand_select(self, schedulers, role):
         return self._rnd.randrange(len(schedulers))
 
+    @staticmethod
+    def _load_score(sched):
+        """vLLM-style load, normalized by instance capacity."""
+        raw_score = len(sched.waiting) * 4 + len(sched.running)
+        capacity = getattr(sched, "max_num_seqs", 0)
+        if capacity not in (0, float('inf')):
+            return raw_score / capacity
+        return raw_score
+
     def _least_load_select(self, schedulers, role):
         """vLLM-style least-loaded routing, normalized by instance capacity."""
         best_idx = 0
@@ -92,19 +112,39 @@ class Router:
         start = self._get_counter(role) % num_instances
         for offset in range(num_instances):
             idx = (start + offset) % num_instances
-            sched = schedulers[idx]
-            waiting = len(sched.waiting)
-            running = len(sched.running)
-            raw_score = waiting * 4 + running
-            capacity = getattr(sched, "max_num_seqs", 0)
-            score = raw_score
-            if capacity not in (0, float('inf')):
-                score = raw_score / capacity
+            score = self._load_score(schedulers[idx])
             if score < best_score:
                 best_score = score
                 best_idx = idx
         self._set_counter(role, (best_idx + 1) % num_instances)
         return best_idx
+
+    def _circuit_select(self, prefill_instance_id, now):
+        """Decode pick for CIRCUIT: among decode instances within the load
+        tolerance of the least-loaded one, the one the fabric can reach
+        cheapest from ``prefill_instance_id``; load breaks ties, then the
+        round-robin cursor so equal candidates do not all pile onto index 0."""
+        scheds = self.decode_schedulers
+        scores = [self._load_score(s) for s in scheds]
+        best = min(scores)
+        load_idx = self._least_load_select(scheds, "decode")
+        if self.pd_transfer is None:
+            return load_idx
+        cutoff = best + self.circuit_load_tolerance
+        n = len(scheds)
+        start = self._get_counter("decode") % n
+        ranked = []
+        for offset in range(n):
+            idx = (start + offset) % n
+            if scores[idx] > cutoff:
+                continue
+            cost = self.pd_transfer.routing_cost(prefill_instance_id, scheds[idx].instance_id, now)
+            ranked.append((cost, scores[idx], offset, idx))
+        pick = min(ranked)[3]
+        self.circuit_decisions += 1
+        if pick != load_idx:
+            self.circuit_picks += 1
+        return pick
 
     def _custom_select(self, schedulers, role):
         raise NotImplementedError("Implement custom routing policy.")
@@ -233,7 +273,10 @@ class Router:
                 # that picked the prefill instance, so the control plane can
                 # set the path up while the prefill runs. The load it sees is
                 # the decode pool's load at admission, not at prefill end.
-                decode_idx = self._select_instance(self.decode_schedulers, "decode")
+                if self.routing_policy == "CIRCUIT":
+                    decode_idx = self._circuit_select(sched.instance_id, current_time_ns)
+                else:
+                    decode_idx = self._select_instance(self.decode_schedulers, "decode")
                 new_req.decode_instance_id = self.decode_schedulers[decode_idx].instance_id
                 self.pd_transfer.reserve(sched.instance_id, new_req.decode_instance_id,
                                          current_time_ns)

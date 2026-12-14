@@ -229,13 +229,22 @@ size (rate x prefill instances x 2 s).
 
 ### Where the results are
 
+- [experiments/10_28_26_summary.md](experiments/10_28_26_summary.md): the
+  imbalanced-ratio findings (2:1, 3:1, 1:2, 1:3) as of 2026-10-28, phase 5.
 - [experiments/10_27_26_summary.md](experiments/10_27_26_summary.md): the
-  findings as of 2026-10-27, with the headline table and plots.
+  symmetric-topology findings as of 2026-10-27, with the headline table and plots.
 - [experiments/out/p1_REPORT.md](experiments/out/p1_REPORT.md) (greedy) and
   [experiments/out/p1_REPORT_optimized.md](experiments/out/p1_REPORT_optimized.md)
   (wait, wait + circuit): per-phase reports.
 - [experiments/out/p1.md](experiments/out/p1.md): one row per session.
-- `results/p0_*`, `results/p1_*`: the session archives themselves.
+- [experiments/out/p5.md](experiments/out/p5.md): one row per phase 5 session.
+- `results/p0_*`, `results/p1_*`, `results/p5_*`: the session archives themselves.
+
+Phase `p5` (imbalanced prefill:decode ratios) was run on 2026-10-28 the same
+way as phase 1, three sweeps per variant: `sweep.py p5 --policy greedy`,
+`sweep.py p5`, `sweep.py p5 --routing CIRCUIT`, then
+`aggregate.py p5` and `plot_high_load.py p5`. Keep `--jobs` at 4 or below
+on the 7.7 GB Docker VM; six jobs OOM-killed three sessions.
 
 Phases `p2` (topology), `p3` (request size) and `p4` (ports) are defined in
 `sweep.py` but have not been run.

@@ -251,7 +251,7 @@ TOPO_ORDER = ["1p1d", "2p2d", "4p4d", "8p8d", "16p16d", "2p4d", "4p2d", "4p8d", 
 
 
 def plots(phase, rows):
-    if phase in ("p0", "p1", "full"):
+    if phase in ("p0", "p1", "p5", "full"):
         plot_vs_x(phase, rows, "reconfig_ms", "reconfiguration latency (ms)", "topology", "load", f"{phase}_reconfig")
     if phase in ("p2", "full"):
         plot_categorical(phase, rows, "topology", "topology", TOPO_ORDER, "load", f"{phase}_scale")
@@ -267,7 +267,7 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--no-plots", action="store_true")
     a = ap.parse_args()
-    phases = a.phases or (["p0", "p1", "p2", "p3", "p4", "full"] if a.all else [])
+    phases = a.phases or (["p0", "p1", "p2", "p3", "p4", "p5", "full"] if a.all else [])
     if not phases:
         ap.error("name a phase or pass --all")
     for ph in phases:

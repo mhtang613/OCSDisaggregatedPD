@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Two focused comparisons from the phase 1 table, high load only:
+"""Two focused comparisons from a phase table, high load only:
 
-    out/p1_high_circuit_vs_eps.png     OCS wait+circuit against EPS
-    out/p1_high_circuit_vs_greedy.png  OCS wait+circuit against the original greedy controller
+    python plot_high_load.py [p1]          # phase name, default p1
+
+    out/<phase>_high_circuit_vs_eps.png     OCS wait+circuit against EPS
+    out/<phase>_high_circuit_vs_greedy.png  OCS wait+circuit against the original greedy controller
 
 One panel per metric, one colour per topology, x = reconfiguration latency.
 """
 import csv
 import os
 import statistics as st
+import sys
 
 from aggregate import GRID, INK, INK2, OUT, PALETTE, SURFACE, _plt, _style
 
@@ -64,16 +67,17 @@ def figure(rows, a, b, a_label, b_label, title, fname, logy=False):
 
 
 def main():
-    rows = load()
+    phase = sys.argv[1] if len(sys.argv) > 1 else "p1"
+    rows = load(phase)
     circuit = series(rows, "ocs", "wait", "CIRCUIT")
     eps = series(rows, "eps")
     greedy = series(rows, "ocs", "greedy", "LOAD")
     figure(rows, circuit, eps, "OCS wait+circuit", "EPS",
-           "p1, high load (40 req/s per prefill instance): OCS wait+circuit (solid) vs EPS (dashed)",
-           "p1_high_circuit_vs_eps.png")
+           f"{phase}, high load (40 req/s per prefill instance): OCS wait+circuit (solid) vs EPS (dashed)",
+           f"{phase}_high_circuit_vs_eps.png")
     figure(rows, circuit, greedy, "OCS wait+circuit", "OCS greedy",
-           "p1, high load: OCS wait+circuit (solid) vs OCS greedy (dashed), log y",
-           "p1_high_circuit_vs_greedy.png", logy=True)
+           f"{phase}, high load: OCS wait+circuit (solid) vs OCS greedy (dashed), log y",
+           f"{phase}_high_circuit_vs_greedy.png", logy=True)
 
 
 if __name__ == "__main__":

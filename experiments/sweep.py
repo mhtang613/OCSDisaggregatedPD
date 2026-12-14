@@ -49,6 +49,9 @@ LOADS = {                 # req/s per prefill instance, by size tier
 }
 RECONFIG_MS = list(range(10, 101, 10))
 TOPOLOGIES = [(1, 1), (2, 2), (4, 4), (8, 8), (16, 16), (2, 4), (4, 2), (4, 8), (8, 4)]
+# Imbalanced prefill:decode ratios 2:1, 3:1, 1:2, 1:3 at the base scale and 4x.
+RATIO_TOPOLOGIES = [(2, 1), (3, 1), (1, 2), (1, 3), (8, 4), (12, 4), (4, 8), (4, 12)]
+RATIO_RECONFIG_MS = [10, 20, 50, 100]
 MODEL_FLAG = {"ocs": "ocs", "eps": "shared", "shadow": "shadow"}
 
 
@@ -79,6 +82,10 @@ PHASES = {
     "p4": ("ports: 4+4 and 8+8 at 20 ms with 1, 2 and far-side ports",
            [dict(r, ports=ports) for r in runs(["ocs"], [(4, 4), (8, 8)], ["medium"], ["mid", "high"], [20])
             for ports in (1, 2, "far")]),
+    "p5": ("imbalanced ratios 2:1, 3:1, 1:2, 1:3 at base and 4x scale x load, medium, OCS at 10/20/50/100 ms",
+           runs(["ocs", "eps", "shadow"], RATIO_TOPOLOGIES, ["medium"], ["low", "mid", "high"], RATIO_RECONFIG_MS)),
+    "p6": ("phase 1 at the other symmetric scales: 4+4 and 16+16 x mid/high, medium, OCS at 10/20/50/100 ms, EPS",
+           runs(["ocs", "eps"], [(4, 4), (16, 16)], ["medium"], ["mid", "high"], RATIO_RECONFIG_MS)),
     "full": ("the whole grid (972 runs)",
              runs(["ocs", "eps", "shadow"], TOPOLOGIES, ["small", "medium", "large"],
                   ["low", "mid", "high"], RECONFIG_MS)),

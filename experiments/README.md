@@ -41,6 +41,8 @@ python experiments/sweep.py --list
 | `p2` | 108 | topology (1+1 to 16+16 and four asymmetric ratios) x load, OCS at 20 / 50 ms |
 | `p3` | 36 | request size x load at 4+4, OCS at 20 / 50 ms |
 | `p4` | 12 | ports per instance (1, 2, far-side count) at 4+4 and 8+8 |
+| `p5` | 144 | imbalanced prefill:decode ratios 2:1, 3:1, 1:2, 1:3 at base scale (2+1, 3+1, 1+2, 1+3) and 4x (8+4, 12+4, 4+8, 4+12) x load, OCS at 10 / 20 / 50 / 100 ms |
+| `p6` | 20 | phase 1 at the other symmetric scales: 4+4 and 16+16 x mid / high, OCS at 10 / 20 / 50 / 100 ms and EPS (run with `--policy wait --routing CIRCUIT`) |
 | `full` | 972 | the whole grid |
 
 Every phase includes EPS and shadow at the same (topology, size, load) as
@@ -90,6 +92,12 @@ python experiments/sweep.py p1 --dry-run         # list the sessions that would 
 python experiments/sweep.py p2 --only 16p16d     # substring filter
 docker exec servingsim_docker bash -c "cd /app/LLMServingSim && python experiments/aggregate.py p1"
 ```
+
+Load is per prefill instance, so an imbalanced phase 5 cell offers its
+decode side P/D times the per-instance rate of the balanced cells: 3+1 at
+high load puts 120 req/s on one decode instance, 1+3 puts 13 on each of
+three. Compare ratios against the EPS and shadow rows of the same cell,
+which carry the same imbalance, rather than against phase 1.
 
 A session is skipped when its `meta.json` says exit code 0, so an
 interrupted sweep resumes where it stopped; `--force` re-runs. Runs are
